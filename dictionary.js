@@ -86,15 +86,96 @@ function showStatus(msg) {
   dictStatus.hidden = !msg;
 }
 
-function speakWordText(text) {
-  if (!("speechSynthesis" in window) || !text) return;
+let cachedDictVoices = [];
+let dictPauseTimer = null;
+
+function refreshDictVoices() {
+  if (!("speechSynthesis" in window)) return [];
   try {
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = "en-US";
-    utter.rate = 0.95;
-    window.speechSynthesis.speak(utter);
+    const list = window.speechSynthesis.getVoices();
+    if (Array.isArray(list) && list.length) {
+      cachedDictVoices = list;
+    }
   } catch {}
+  return cachedDictVoices;
+}
+
+if ("speechSynthesis" in window) {
+  refreshDictVoices();
+  try {
+    window.speechSynthesis.addEventListener("voiceschanged", refreshDictVoices);
+  } catch {}
+}
+
+function pickEnglishVoice() {
+  const voices = refreshDictVoices();
+  if (!voices.length) return null;
+  const preferred = [
+    (v) => /^en-US$/i.test(v.lang) && /natural|neural|samantha|alex|daniel|google|premium|enhanced/i.test(v.name),
+    (v) => /^en-US$/i.test(v.lang),
+    (v) => /^en-GB$/i.test(v.lang),
+    (v) => /^en[-_]/i.test(v.lang)
+  ];
+  for (const matcher of preferred) {
+    const found = voices.find(matcher);
+    if (found) return found;
+  }
+  return voices[0] || null;
+}
+
+function stopDictSpeech() {
+  if (dictPauseTimer) {
+    window.clearTimeout(dictPauseTimer);
+    dictPauseTimer = null;
+  }
+  if ("speechSynthesis" in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {}
+  }
+}
+
+function speakSegmentsSequentially(segments, rate = 0.96, pauseMs = 900) {
+  stopDictSpeech();
+  if (!("speechSynthesis" in window) || !Array.isArray(segments) || !segments.length) return;
+  const cleanSegments = segments.map((s) => String(s || "").trim()).filter(Boolean);
+  if (!cleanSegments.length) return;
+
+  const voice = pickEnglishVoice();
+  let idx = 0;
+
+  const speakNext = () => {
+    if (idx >= cleanSegments.length) return;
+    const text = cleanSegments[idx];
+    idx += 1;
+    try {
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = voice?.lang || "en-US";
+      if (voice) utter.voice = voice;
+      utter.rate = rate;
+      utter.pitch = 1.0;
+      utter.onend = () => {
+        if (idx < cleanSegments.length) {
+          dictPauseTimer = window.setTimeout(speakNext, pauseMs);
+        }
+      };
+      utter.onerror = () => {
+        if (idx < cleanSegments.length) {
+          dictPauseTimer = window.setTimeout(speakNext, pauseMs);
+        }
+      };
+      window.speechSynthesis.speak(utter);
+    } catch {}
+  };
+
+  speakNext();
+}
+
+function speakWordText(word, example = "") {
+  const parts = [];
+  if (word) parts.push(word);
+  if (example) parts.push(example);
+  speakSegmentsSequentially(parts, 0.96, 950);
 }
 
 function resetForm() {
@@ -207,8 +288,7 @@ function renderEntries() {
       listenBtn.className = "dict-mini-btn";
       listenBtn.textContent = "Listen";
       listenBtn.addEventListener("click", () => {
-        const spoken = item.example ? `${item.word}. ${item.example}` : item.word;
-        speakWordText(spoken);
+        speakWordText(item.word, item.example || "");
       });
       actions.appendChild(listenBtn);
     }
@@ -240,6 +320,9 @@ function renderEntries() {
       if (editingId === item.id) resetForm();
       renderEntries();
       showStatus("Word removed from your dictionary.");
+      try {
+        window.dispatchEvent(new Event("oracle8:dict-updated"));
+      } catch {}
     });
 
     actions.appendChild(editBtn);

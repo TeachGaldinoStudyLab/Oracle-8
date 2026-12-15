@@ -1005,9 +1005,25 @@ function syncSaveTodayButtonState() {
   }
   saveTodayToDictBtn.hidden = false;
   const already = isWordAlreadyInCustomDict(entry.word);
-  saveTodayToDictBtn.textContent = already ? "Saved in Dictionary" : "Save to Dictionary";
+  saveTodayToDictBtn.textContent = already ? "Saved" : "Save";
   saveTodayToDictBtn.classList.toggle("is-saved", already);
 }
+
+window.addEventListener("storage", (e) => {
+  if (!e || !e.key || e.key === CUSTOM_DICT_KEY) {
+    syncSaveTodayButtonState();
+  }
+});
+
+window.addEventListener("oracle8:dict-updated", () => {
+  syncSaveTodayButtonState();
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    syncSaveTodayButtonState();
+  }
+});
 
 const _origRenderLockedState = renderLockedState;
 renderLockedState = function () {
