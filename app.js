@@ -403,6 +403,7 @@ async function speakSequence(segments) {
 function renderLockedState() {
   currentRevealedEntry = null;
   stopSpeech(true);
+  adjustBallRadiusForWord("");
   ballWindow.classList.remove("ball-window--active");
   windowContent.className = "window-prompt";
   windowContent.textContent = "Shake / Tap";
@@ -428,6 +429,7 @@ function renderRevealedState(entry, animateWord = false) {
   ballWindow.classList.add("ball-window--active");
   windowContent.className = animateWord ? "window-word word-reveal" : "window-word";
   windowContent.textContent = entry.word;
+  adjustBallRadiusForWord(entry.word);
   windowSub.hidden = true;
 
   stageHint.textContent = "Today’s word is locked in until midnight.";
@@ -573,7 +575,7 @@ window.setInterval(syncToCurrentDay, 15000);
    ========================================================================== */
 // Paste your AI endpoint URL below (for example, your Supabase Edge Function URL)
 // to load live AI-generated English words when available:
-const AI_ENDPOINT = "";
+const AI_ENDPOINT = "https://ygueeoplvhgqixmtcrxl.supabase.co/functions/v1/generate-word";
 
 function getConfiguredAiEndpoint() {
   if (typeof window !== "undefined" && typeof window.ORACLE8_AI_ENDPOINT === "string" && window.ORACLE8_AI_ENDPOINT.trim()) {
@@ -608,8 +610,8 @@ function normalizeAiWordPayload(raw) {
     isAi: true
   };
 }
-const SUPABASE_URL = "";
-const SUPABASE_ANON_KEY = "";
+const SUPABASE_URL = "https://ygueeoplvhgqixmtcrxl.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_QRzSMMYjaQhfvZBJkg_ozw_EVfrUuMh";
 const AUTH_STORAGE_KEY = "oracle8_simple_user_v1";
 
 let supabaseClient = null;
@@ -632,27 +634,70 @@ const signedInUserLabel = document.getElementById("signedInUserLabel");
 const logoutActionBtn = document.getElementById("logoutActionBtn");
 const signedInMessage = document.getElementById("signedInMessage");
 
-function initSupabaseAuth() {
-  try {
-    if (window.supabase && typeof window.supabase.createClient === "function" && SUPABASE_URL && SUPABASE_ANON_KEY) {
-      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-      supabaseClient.auth.getSession().then(({ data }) => {
-        if (data?.session?.user?.email) {
-          currentUser = { email: data.session.user.email, provider: "supabase" };
-          updateLoginUI();
-        }
-      }).catch(() => {});
-    }
-  } catch {
-    // Keep local login working if Supabase SDK isn't configured
+function syncUserFromSession(session) {
+  const user = session?.user;
+  if (user && user.email) {
+    const metaUsername =
+      user.user_metadata?.username ||
+      user.user_metadata?.full_name ||
+      user.email.split("@")[0];
+    currentUser = {
+      id: user.id,
+      email: user.email,
+      username: String(metaUsername).trim(),
+      provider: "supabase"
+    };
+    try {
+      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(currentUser));
+    } catch {}
+    updateLoginUI();
+  } else if (supabaseClient) {
+    currentUser = null;
+    try {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+    } catch {}
+    updateLoginUI();
   }
+}
 
+function initSupabaseAuth() {
   try {
     const savedUser = JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY) || "null");
     if (savedUser && savedUser.email) {
       currentUser = savedUser;
     }
   } catch {}
+
+  try {
+    if (
+      window.supabase &&
+      typeof window.supabase.createClient === "function" &&
+      SUPABASE_URL &&
+      SUPABASE_ANON_KEY
+    ) {
+      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        auth: {
+          persistSession: true,
+          autoRefreshToken: true,
+          detectSessionInUrl: true
+        }
+      });
+
+      supabaseClient.auth.getSession().then(({ data }) => {
+        if (data?.session) {
+          syncUserFromSession(data.session);
+        }
+      }).catch(() => {});
+
+      if (supabaseClient.auth && typeof supabaseClient.auth.onAuthStateChange === "function") {
+        supabaseClient.auth.onAuthStateChange((_event, session) => {
+          syncUserFromSession(session);
+        });
+      }
+    }
+  } catch {
+    // Keep fallback if Supabase SDK isn't configured
+  }
 
   updateLoginUI();
 }
@@ -853,11 +898,26 @@ if (loginForm) {
       return;
     }
 
+    if (!supabaseClient && (!SUPABASE_URL || !SUPABASE_ANON_KEY)) {
+      if (loginMessage) {
+        loginMessage.hidden = false;
+        loginMessage.textContent = "Supabase is not configured yet. Add SUPABASE_URL and SUPABASE_ANON_KEY in app.js.";
+      }
+      return;
+    }
+
     if (supabaseClient) {
       try {
         const res = authMode === "signup"
-          ? await supabaseClient.auth.signUp({ email, password })
+          ? await supabaseClient.auth.signUp({
+              email,
+              password,
+              options: {
+                data: { username: email.split("@")[0] }
+              }
+            })
           : await supabaseClient.auth.signInWithPassword({ email, password });
+
         if (res.error) {
           if (loginMessage) {
             loginMessage.hidden = false;
@@ -865,17 +925,29 @@ if (loginForm) {
           }
           return;
         }
-      } catch {}
-    }
 
-    currentUser = { email };
-    try {
-      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(currentUser));
-    } catch {}
-    updateLoginUI();
-    if (signedInMessage) {
-      signedInMessage.hidden = false;
-      signedInMessage.textContent = authMode === "signup" ? "Account ready." : "Logged in.";
+        if (res.data?.session) {
+          syncUserFromSession(res.data.session);
+        } else if (authMode === "signup") {
+          if (loginMessage) {
+            loginMessage.hidden = false;
+            loginMessage.textContent = "Account created! Check your email to confirm if email confirmation is enabled.";
+          }
+          return;
+        }
+
+        if (signedInMessage) {
+          signedInMessage.hidden = false;
+          signedInMessage.textContent = authMode === "signup" ? "Account ready." : "Logged in with Supabase.";
+        }
+        return;
+      } catch (err) {
+        if (loginMessage) {
+          loginMessage.hidden = false;
+          loginMessage.textContent = err instanceof Error ? err.message : "Could not connect to Supabase.";
+        }
+        return;
+      }
     }
   });
 }
@@ -1181,3 +1253,41 @@ cefrButtons.forEach((btn) => {
 
 syncCefrButtonsUI();
 syncToCurrentDay();
+
+
+function adjustBallRadiusForWord(wordText = "") {
+  if (!eightBall) return;
+  const clean = String(wordText || "").trim();
+  if (!clean) {
+    eightBall.style.width = "";
+    eightBall.style.maxWidth = "";
+    if (windowContent) {
+      windowContent.classList.remove("window-word--long", "window-word--very-long");
+    }
+    return;
+  }
+
+  const len = clean.length;
+  // Base radius/width is wider (~268px-336px via CSS); expand smoothly for longer words
+  let extraPx = 0;
+  if (len >= 13) {
+    extraPx = 56;
+  } else if (len >= 10) {
+    extraPx = 36;
+  } else if (len >= 8) {
+    extraPx = 18;
+  }
+
+  if (extraPx > 0) {
+    eightBall.style.width = `clamp(${268 + extraPx}px, ${Math.min(82, 70 + Math.round(extraPx / 4))}vw, ${336 + extraPx}px)`;
+    eightBall.style.maxWidth = `${336 + extraPx}px`;
+  } else {
+    eightBall.style.width = "";
+    eightBall.style.maxWidth = "";
+  }
+
+  if (windowContent) {
+    windowContent.classList.toggle("window-word--long", len >= 9 && len < 13);
+    windowContent.classList.toggle("window-word--very-long", len >= 13);
+  }
+}
