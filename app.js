@@ -967,6 +967,24 @@ initSupabaseAuth();
 const CUSTOM_DICT_KEY = "oracle8_student_custom_dictionary_v1";
 const saveTodayToDictBtn = document.getElementById("saveTodayToDictBtn");
 
+function getEntryToSave() {
+  if (currentRevealedEntry && currentRevealedEntry.word) {
+    return currentRevealedEntry;
+  }
+  const domWord = (windowContent?.textContent || "").trim();
+  const domDef = (definitionText?.textContent || "").trim();
+  if (domWord && domWord !== "Shake / Tap" && domWord !== "Consulting..." && domDef) {
+    return {
+      word: domWord,
+      pos: (posBadge?.textContent || "word").trim(),
+      phonetic: (phoneticText?.textContent || "").trim(),
+      definition: domDef,
+      example: (exampleText?.textContent || "").replace(/^[“"]|[”"]$/g, "").trim()
+    };
+  }
+  return null;
+}
+
 function isWordAlreadyInCustomDict(word) {
   if (!word) return false;
   try {
@@ -980,12 +998,13 @@ function isWordAlreadyInCustomDict(word) {
 
 function syncSaveTodayButtonState() {
   if (!saveTodayToDictBtn) return;
-  if (!currentRevealedEntry || !currentRevealedEntry.word) {
+  const entry = getEntryToSave();
+  if (!entry || !entry.word) {
     saveTodayToDictBtn.hidden = true;
     return;
   }
   saveTodayToDictBtn.hidden = false;
-  const already = isWordAlreadyInCustomDict(currentRevealedEntry.word);
+  const already = isWordAlreadyInCustomDict(entry.word);
   saveTodayToDictBtn.textContent = already ? "Saved in Dictionary" : "Save to Dictionary";
   saveTodayToDictBtn.classList.toggle("is-saved", already);
 }
@@ -1003,34 +1022,57 @@ renderRevealedState = function (entry, animateWord = false) {
 };
 
 if (saveTodayToDictBtn) {
-  saveTodayToDictBtn.addEventListener("click", () => {
-    if (!currentRevealedEntry || !currentRevealedEntry.word) return;
+  saveTodayToDictBtn.addEventListener("click", async () => {
+    const targetEntry = getEntryToSave();
+    if (!targetEntry || !targetEntry.word) {
+      setAudioStatus("Reveal today's word first before saving.");
+      return;
+    }
+
     try {
       const raw = JSON.parse(localStorage.getItem(CUSTOM_DICT_KEY) || "[]");
       const list = Array.isArray(raw) ? raw : [];
       const exists = list.some(
-        (item) => String(item.word || "").trim().toLowerCase() === currentRevealedEntry.word.trim().toLowerCase()
+        (item) => String(item.word || "").trim().toLowerCase() === targetEntry.word.trim().toLowerCase()
       );
-      if (exists) {
-        syncSaveTodayButtonState();
-        setAudioStatus(`"${currentRevealedEntry.word}" is already in My Dictionary.`);
-        return;
+
+      if (!exists) {
+        const nowLabel = new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" });
+        const newEntry = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          word: targetEntry.word,
+          pos: targetEntry.pos || "word",
+          definition: targetEntry.definition || "",
+          example: targetEntry.example || "",
+          notes: targetEntry.phonetic ? `Pronunciation: ${targetEntry.phonetic}` : "Added from Oracle 8",
+          updatedLabel: nowLabel
+        };
+        localStorage.setItem(CUSTOM_DICT_KEY, JSON.stringify([newEntry, ...list]));
       }
-      const nowLabel = new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" });
-      const newEntry = {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        word: currentRevealedEntry.word,
-        pos: currentRevealedEntry.pos || "word",
-        definition: currentRevealedEntry.definition || "",
-        example: currentRevealedEntry.example || "",
-        notes: currentRevealedEntry.phonetic ? `Pronunciation: ${currentRevealedEntry.phonetic}` : "Added from Oracle 8",
-        updatedLabel: nowLabel
-      };
-      localStorage.setItem(CUSTOM_DICT_KEY, JSON.stringify([newEntry, ...list]));
+
+      if (supabaseClient && currentUser && currentUser.id) {
+        try {
+          await supabaseClient.from("user_vocabulary").upsert(
+            {
+              user_id: currentUser.id,
+              word: targetEntry.word,
+              pos: targetEntry.pos || "word",
+              definition: targetEntry.definition || "",
+              example: targetEntry.example || ""
+            },
+            { onConflict: "user_id,word" }
+          );
+        } catch {}
+      }
+
       syncSaveTodayButtonState();
-      setAudioStatus(`Saved "${currentRevealedEntry.word}" to My Dictionary.`);
+      setAudioStatus(
+        exists
+          ? `"${targetEntry.word}" is already in My Dictionary.`
+          : `Saved "${targetEntry.word}" to My Dictionary.`
+      );
     } catch {
-      setAudioStatus("Could not save to My Dictionary.");
+      setAudioStatus("Could not save to My Dictionary. Check browser storage permissions.");
     }
   });
 }

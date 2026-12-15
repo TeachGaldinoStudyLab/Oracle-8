@@ -1,4 +1,5 @@
 const DICT_STORAGE_KEY = "oracle8_student_custom_dictionary_v1";
+const DICT_NAME_PREFIX = "ORACLE8_DICT_V1:";
 
 const wordForm = document.getElementById("wordForm");
 const formHeading = document.getElementById("formHeading");
@@ -17,31 +18,83 @@ const emptyMessage = document.getElementById("emptyMessage");
 const entriesList = document.getElementById("entriesList");
 
 let editingId = null;
+let memoryEntries = [];
+let storageMode = "localStorage";
 
-function loadEntries() {
+function readWindowNameEntries() {
   try {
-    const raw = JSON.parse(localStorage.getItem(DICT_STORAGE_KEY) || "[]");
-    return Array.isArray(raw) ? raw : [];
+    if (typeof window.name === "string" && window.name.startsWith(DICT_NAME_PREFIX)) {
+      const parsed = JSON.parse(window.name.slice(DICT_NAME_PREFIX.length));
+      return Array.isArray(parsed) ? parsed : [];
+    }
+  } catch {}
+  return [];
+}
+
+function writeWindowNameEntries(entries) {
+  try {
+    window.name = DICT_NAME_PREFIX + JSON.stringify(entries);
+    return true;
   } catch {
-    return [];
+    return false;
   }
 }
 
-function saveEntries(entries) {
+function loadEntries() {
   try {
-    localStorage.setItem(DICT_STORAGE_KEY, JSON.stringify(entries));
+    const raw = JSON.parse(localStorage.getItem(DICT_STORAGE_KEY) || "null");
+    if (Array.isArray(raw)) {
+      memoryEntries = raw;
+      storageMode = "localStorage";
+      return raw;
+    }
   } catch {}
+
+  const winEntries = readWindowNameEntries();
+  if (winEntries.length > 0 || (typeof window.name === "string" && window.name.startsWith(DICT_NAME_PREFIX))) {
+    memoryEntries = winEntries;
+    storageMode = "session";
+    return winEntries;
+  }
+
+  return memoryEntries;
+}
+
+function saveEntries(entries) {
+  memoryEntries = Array.isArray(entries) ? entries : [];
+  let savedLocal = false;
+  try {
+    localStorage.setItem(DICT_STORAGE_KEY, JSON.stringify(memoryEntries));
+    savedLocal = true;
+    storageMode = "localStorage";
+  } catch {
+    savedLocal = false;
+  }
+
+  const savedWin = writeWindowNameEntries(memoryEntries);
+  if (!savedLocal && savedWin) {
+    storageMode = "session";
+  } else if (!savedLocal && !savedWin) {
+    storageMode = "memory";
+  }
+  return { savedLocal, savedWin };
 }
 
 function showStatus(msg) {
   if (!dictStatus) return;
-  if (!msg) {
-    dictStatus.hidden = true;
-    dictStatus.textContent = "";
-    return;
-  }
-  dictStatus.hidden = false;
   dictStatus.textContent = msg;
+  dictStatus.hidden = !msg;
+}
+
+function speakWordText(text) {
+  if (!("speechSynthesis" in window) || !text) return;
+  try {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = "en-US";
+    utter.rate = 0.95;
+    window.speechSynthesis.speak(utter);
+  } catch {}
 }
 
 function resetForm() {
@@ -52,51 +105,53 @@ function resetForm() {
   if (wordForm) wordForm.reset();
 }
 
-function speakWordText(text) {
-  if (!text || !("speechSynthesis" in window)) return;
-  try {
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "en-US";
-    u.rate = 0.94;
-    window.speechSynthesis.speak(u);
-  } catch {}
-}
-
 function renderEntries() {
-  const query = (searchInput?.value || "").trim().toLowerCase();
-  const entries = loadEntries();
-  const filtered = query
-    ? entries.filter((item) =>
-        [item.word, item.pos, item.definition, item.example, item.notes]
+  const allEntries = loadEntries();
+  const q = (searchInput?.value || "").trim().toLowerCase();
+
+  const filtered = q
+    ? allEntries.filter((item) => {
+        const hay = [
+          item.word,
+          item.pos,
+          item.definition,
+          item.example,
+          item.notes
+        ]
           .filter(Boolean)
-          .some((val) => String(val).toLowerCase().includes(query))
-      )
-    : entries;
+          .join(" ")
+          .toLowerCase();
+        return hay.includes(q);
+      })
+    : allEntries;
 
   if (wordCountBadge) {
-    wordCountBadge.textContent = `${entries.length} ${entries.length === 1 ? "word" : "words"}`;
-  }
-  if (exportTxtBtn) {
-    exportTxtBtn.hidden = entries.length === 0;
+    const count = allEntries.length;
+    wordCountBadge.textContent = `${count} ${count === 1 ? "WORD" : "WORDS"}`;
   }
 
-  if (!entriesList || !emptyMessage) return;
+  if (exportTxtBtn) {
+    exportTxtBtn.disabled = allEntries.length === 0;
+  }
+
+  if (!entriesList) return;
   entriesList.innerHTML = "";
 
-  if (!filtered.length) {
-    emptyMessage.hidden = false;
-    emptyMessage.textContent = query
-      ? "No matching words found in your dictionary."
-      : "Your personal dictionary is empty. Add your first English word above to start building your list.";
+  if (filtered.length === 0) {
+    if (emptyMessage) {
+      emptyMessage.hidden = false;
+      emptyMessage.textContent = q
+        ? `No saved words match "${searchInput.value.trim()}".`
+        : "Your personal dictionary is empty. Add your first English word above to start building your list.";
+    }
     return;
   }
 
-  emptyMessage.hidden = true;
+  if (emptyMessage) emptyMessage.hidden = true;
 
   filtered.forEach((item) => {
     const card = document.createElement("article");
-    card.className = "dict-entry";
+    card.className = "dict-entry-card";
 
     const top = document.createElement("div");
     top.className = "dict-entry-top";
@@ -104,19 +159,19 @@ function renderEntries() {
     const titleWrap = document.createElement("div");
     titleWrap.className = "dict-entry-title-wrap";
 
-    const wordEl = document.createElement("span");
+    const wordEl = document.createElement("h3");
     wordEl.className = "dict-entry-word";
     wordEl.textContent = item.word;
 
     const posEl = document.createElement("span");
-    posEl.className = "dict-entry-pos";
+    posEl.className = "dict-pos-tag";
     posEl.textContent = item.pos || "word";
 
     titleWrap.appendChild(wordEl);
     titleWrap.appendChild(posEl);
 
     const dateEl = document.createElement("span");
-    dateEl.className = "lock-status";
+    dateEl.className = "dict-entry-date";
     dateEl.textContent = item.updatedLabel || "";
 
     top.appendChild(titleWrap);
@@ -224,8 +279,12 @@ if (wordForm) {
           ? { ...item, word, pos, definition, example, notes, updatedLabel: nowLabel }
           : item
       );
-      saveEntries(updated);
-      showStatus(`Updated "${word}".`);
+      const res = saveEntries(updated);
+      showStatus(
+        res.savedLocal
+          ? `Updated "${word}".`
+          : `Updated "${word}" (temporary browser storage).`
+      );
     } else {
       const newItem = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -236,8 +295,12 @@ if (wordForm) {
         notes,
         updatedLabel: nowLabel
       };
-      saveEntries([newItem, ...entries]);
-      showStatus(`Added "${word}" to your dictionary.`);
+      const res = saveEntries([newItem, ...entries]);
+      showStatus(
+        res.savedLocal
+          ? `Added "${word}" to your dictionary.`
+          : `Added "${word}" (temporary storage — localStorage is blocked in this browser mode).`
+      );
     }
 
     resetForm();
@@ -267,14 +330,9 @@ if (exportTxtBtn) {
       ];
       if (item.example) parts.push(`Example: "${item.example}"`);
       if (item.notes) parts.push(`Note: ${item.notes}`);
-      return parts.join("
-");
+      return parts.join("\n");
     });
-    const blob = new Blob([lines.join("
-
----
-
-")], { type: "text/plain;charset=utf-8" });
+    const blob = new Blob([lines.join("\n\n---\n\n")], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -283,5 +341,14 @@ if (exportTxtBtn) {
     URL.revokeObjectURL(url);
   });
 }
+
+// Sync username label on dictionary page if user is signed in
+try {
+  const dictUserPill = document.getElementById("dictUsernamePill");
+  const savedAuth = JSON.parse(localStorage.getItem("oracle8_simple_user_v1") || "null");
+  if (dictUserPill && savedAuth?.email) {
+    dictUserPill.textContent = savedAuth.username || savedAuth.email.split("@")[0] || "Guest";
+  }
+} catch {}
 
 renderEntries();
