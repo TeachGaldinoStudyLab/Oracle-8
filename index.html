@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#07090f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Oracle 8 — One English Word &amp; Definition a Day</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css?v=20261215" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
+  <script src="app.js?v=20261215" defer></script>
+</head>
+<body>
+  <div class="ambient-glow" aria-hidden="true"></div>
+
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">8</span>
+        <div>
+          <h1 class="brand-title">Oracle 8</h1>
+          <p class="brand-tagline">One English Word &amp; Definition a Day</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="usernamePill" class="username-pill" title="Current user">Guest</span>
+        <a href="quiz.html" id="quizPageLink" class="quiz-link-btn">Quiz</a>
+        <a href="dictionary.html" id="myDictionaryLink" class="dict-link-btn">My Dictionary</a>
+        <button type="button" id="openLoginBtn" class="login-pill-btn">Log In</button>
+        <button type="button" id="headerLogoutBtn" class="logout-pill-btn" hidden>Log Out</button>
+        <span id="todayPill" class="date-pill" aria-live="polite"></span>
+      </div>
+    </header>
+
+    <section class="cefr-filter-bar" aria-label="CEFR English Level filter">
+      <span class="cefr-filter-label">CEFR Level</span>
+      <div class="cefr-filter-pills" role="group" aria-label="Choose CEFR level">
+        <button type="button" class="cefr-pill-btn" data-cefr="A1">A1</button>
+        <button type="button" class="cefr-pill-btn" data-cefr="A2">A2</button>
+        <button type="button" class="cefr-pill-btn" data-cefr="B1">B1</button>
+        <button type="button" class="cefr-pill-btn is-active" data-cefr="B2">B2</button>
+        <button type="button" class="cefr-pill-btn" data-cefr="C1">C1</button>
+        <button type="button" class="cefr-pill-btn" data-cefr="C2">C2</button>
+      </div>
+    </section>
+    <section class="stage" aria-label="Daily Magic 8-Ball">
+      <button
+        type="button"
+        id="eightBall"
+        class="eight-ball"
+        aria-label="Shake or tap the Magic 8-Ball to reveal today's word"
+      >
+        <span class="ball-specular" aria-hidden="true"></span>
+        <span class="ball-rim" aria-hidden="true"></span>
+        <span id="ballWindow" class="ball-window" aria-live="polite">
+          <span class="window-inner">
+            <span id="windowContent" class="window-prompt">Shake / Tap</span>
+            <span id="windowSub" class="window-sub">Daily Oracle</span>
+          </span>
+        </span>
+      </button>
+
+      <p id="stageHint" class="stage-hint">
+        Tap the orb or shake your device to reveal today’s word.
+      </p>
+    </section>
+
+    <section
+      id="definitionCard"
+      class="card card--locked"
+      aria-label="Word definition and pronunciation"
+      aria-live="polite"
+    >
+      <div class="card-meta">
+        <div class="card-meta-left">
+          <span id="posBadge" class="badge">daily entry</span>
+          <span id="phoneticText" class="phonetic"></span>
+        </div>
+
+        <div class="card-meta-actions">
+                    <button
+            type="button"
+            id="saveTodayToDictBtn"
+            class="save-word-btn"
+            hidden
+          >
+            Save to Dictionary
+          </button>
+          <button
+            type="button"
+            id="speakAllBtn"
+            class="speak-btn"
+            aria-label="Listen to word, definition, and example sentence"
+            hidden
+          >
+            <span class="speak-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+              </svg>
+            </span>
+            <span id="speakAllLabel">Listen</span>
+          </button>
+          <span id="lockStatus" class="lock-status">Sealed until revealed</span>
+        </div>
+      </div>
+
+      <div id="audioBar" class="audio-bar" hidden>
+        <span class="audio-bar-label">Pronunciation &amp; pacing (2s pause):</span>
+        <div class="audio-chips" role="group" aria-label="Listen to specific parts">
+          <button type="button" class="audio-chip" data-speak="word">Word</button>
+          <button type="button" class="audio-chip" data-speak="definition">Definition</button>
+          <button type="button" class="audio-chip" data-speak="example">Example</button>
+        </div>
+      </div>
+      <p id="audioStatus" class="audio-status" role="status" aria-live="polite" hidden></p>
+
+      <p id="definitionText" class="definition">
+        Shake or tap the Magic 8-Ball above to reveal today’s English word, its meaning, and an example sentence.
+      </p>
+
+      <blockquote id="exampleText" class="example" hidden></blockquote>
+    </section>
+
+    <footer class="footer">
+      <div class="footer-meta">
+        <span>Next word in <strong id="nextWordCountdown">--:--:--</strong></span>
+        <span class="footer-dot" aria-hidden="true">•</span>
+        <span>One word per day</span>
+      </div>
+      <div class="footer-legal">
+        <p class="footer-lab">Teach Galdino Study Lab</p>
+        <p class="footer-copy">© 2026 Teach Galdino Study Lab. All rights reserved. Unauthorised copying, distribution, or commercial reuse of this website or its materials is prohibited.</p>
+      </div>
+    </footer>
+    <div
+      id="loginModal"
+      class="login-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="loginModalTitle"
+      hidden
+    >
+      <div class="login-modal-card">
+        <div class="login-modal-header">
+          <div>
+            <h2 id="loginModalTitle" class="login-modal-title">Student Sign In</h2>
+            <p id="loginModalSub" class="login-modal-sub">Log in to save your daily words</p>
+          </div>
+          <button type="button" id="closeLoginModalBtn" class="login-close-btn" aria-label="Close sign in">
+            ×
+          </button>
+        </div>
+
+        <div id="loginSignedOutView">
+          <div class="login-tabs" role="tablist">
+            <button type="button" id="tabLogInBtn" class="login-tab is-active" role="tab" aria-selected="true">
+              Log In
+            </button>
+            <button type="button" id="tabSignUpBtn" class="login-tab" role="tab" aria-selected="false">
+              Sign Up
+            </button>
+          </div>
+
+          <form id="loginForm" class="login-form" novalidate>
+            <label class="login-label" for="loginEmailInput">Email</label>
+            <input
+              type="email"
+              id="loginEmailInput"
+              class="login-input"
+              placeholder="you@example.com"
+              autocomplete="email"
+              required
+            />
+
+            <label class="login-label" for="loginPasswordInput">Password</label>
+            <input
+              type="password"
+              id="loginPasswordInput"
+              class="login-input"
+              placeholder="At least 6 characters"
+              autocomplete="current-password"
+              required
+            />
+
+            <button type="submit" id="loginSubmitBtn" class="login-submit-btn">Log In</button>
+          </form>
+          <p id="loginMessage" class="login-message" role="status" aria-live="polite" hidden></p>
+        </div>
+
+        <div id="loginSignedInView" hidden>
+          <p class="login-signed-in-text">Signed in as <strong id="signedInUserLabel"></strong></p>
+          <button type="button" id="logoutActionBtn" class="login-secondary-btn">Log Out</button>
+          <p id="signedInMessage" class="login-message" role="status" aria-live="polite" hidden></p>
+        </div>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

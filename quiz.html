@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#07090f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Vocabulary Quiz — Oracle 8</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css?v=20261214final" />
+  <script src="quiz.js?v=20261214final" defer></script>
+</head>
+<body>
+  <div class="ambient-glow" aria-hidden="true"></div>
+
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">8</span>
+        <div>
+          <h1 class="brand-title">Vocabulary Quiz</h1>
+          <p class="brand-tagline">Test Your Words &amp; Definitions</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <a href="index.html" class="back-link-btn">← Daily Orb</a>
+        <a href="dictionary.html" class="dict-link-btn">My Dictionary</a>
+      </div>
+    </header>
+
+    <section class="card" aria-label="Vocabulary Quiz">
+      <div class="quiz-header-row">
+        <span id="quizProgressBadge" class="badge">Question 1</span>
+        <span id="quizScoreBadge" class="lock-status">Score: 0</span>
+      </div>
+
+      <p id="quizPrompt" class="quiz-question-text">Loading quiz question...</p>
+
+      <div id="quizChoices" class="quiz-choices" role="group" aria-label="Answer choices"></div>
+
+      <div id="quizFeedback" class="quiz-result-box" role="status" aria-live="polite" hidden></div>
+
+      <div class="quiz-footer-row">
+        <button type="button" id="restartQuizBtn" class="dict-ghost-btn">New Quiz</button>
+        <button type="button" id="nextQuestionBtn" class="dict-primary-btn" hidden>Next Question</button>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <div class="footer-meta">
+        <span>Oracle 8 Study Practice</span>
+        <span class="footer-dot" aria-hidden="true">•</span>
+        <a href="dictionary.html" style="color: var(--text-muted); text-decoration: none;">My Dictionary</a>
+      </div>
+      <div class="footer-legal">
+        <p class="footer-lab">Teach Galdino Study Lab</p>
+        <p class="footer-copy">© 2026 Teach Galdino Study Lab. All rights reserved. Unauthorised copying, distribution, or commercial reuse of this website or its materials is prohibited.</p>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>
